@@ -152,11 +152,10 @@ function handleSessionExpired() {
   if (isHandlingExpired) return;
   isHandlingExpired = true;
   clearSession();
-  showLoginScreen();
   DarkSwal.fire({
     icon: "warning",
     title: "Session Expired",
-    text: "Silakan login kembali"
+    text: "Password akan diminta lagi pas bikin akun"
   }).then(() => {
     isHandlingExpired = false;
   });
@@ -223,6 +222,13 @@ async function fetchWithRetry(url, options = {}) {
   opts.headers = Object.assign({}, options.headers || {});
   let res = await fetch(url, opts);
   if (res.status !== 401) return res;
+  if (!ACCESS_TOKEN) {
+    if (await ensurePassword()) {
+      opts.headers["Authorization"] = getAuthHeader();
+      return fetch(url, opts);
+    }
+    return res;
+  }
   const refreshed = await refreshAccessToken();
   if (refreshed === "ratelimit") return res;
   if (!refreshed) {
@@ -241,9 +247,44 @@ window.onload = function () {
   if (savedAccess && savedRefresh) {
     ACCESS_TOKEN = savedAccess;
     REFRESH_TOKEN = savedRefresh;
-    tryResumeSession();
   }
+  // Dashboard langsung masuk tanpa password; password diminta pas bikin akun.
+  bootAfterAuth();
 };
+
+let passwordPromptPromise = null;
+async function ensurePassword() {
+  if (ACCESS_TOKEN) return true;
+  if (passwordPromptPromise) return passwordPromptPromise;
+  passwordPromptPromise = (async () => {
+    const result = await DarkSwal.fire({
+      title: "Password Panel",
+      text: "Masukkan password untuk membuat / mengubah akun",
+      input: "password",
+      inputPlaceholder: "Password",
+      showCancelButton: true,
+      confirmButtonText: "Lanjut",
+      cancelButtonText: "Batal"
+    });
+    if (!result.isConfirmed || !result.value) return false;
+    try {
+      const res = await fetch(API + "/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: result.value })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || "Password salah");
+      persistTokens(data.accessToken, data.refreshToken);
+      startTokenRefresh();
+      return true;
+    } catch (e) {
+      DarkSwal.fire({ icon: "error", title: "Password salah", text: e.message });
+      return false;
+    }
+  })();
+  try { return await passwordPromptPromise; } finally { passwordPromptPromise = null; }
+}
 
 window.addEventListener("storage", function (e) {
   if (e.key === "accessToken" && e.newValue) {
@@ -586,15 +627,14 @@ async function tryResumeSession() {
     startTokenRefresh();
   } catch (e) {
     clearSession();
-    showLoginScreen();
     DarkSwal.close();
+    await bootAfterAuth();
   }
 }
 
 async function bootAfterAuth() {
   const status = await refreshServicesStatus();
   if (!status) {
-    if (!ACCESS_TOKEN) return;
     showDashboard();
     const banner = document.getElementById("servicesBanner");
     const bannerText = document.getElementById("servicesBannerText");

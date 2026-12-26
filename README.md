@@ -18,18 +18,21 @@ demux DNS C untuk berbagi port UDP 53.
 ```bash
 git clone https://github.com/Ddfathu/deemxraymod.git
 cd deemxraymod
-sudo bash install.sh ns1.example.com slow1.example.com slow2.example.com slow3.example.com PASSWORD_PANEL
+sudo bash install.sh ns1.example.com slow1.example.com slow2.example.com slow3.example.com
 ```
 
 Argumen: domain panel, domain SlowDNS VLESS, domain SlowDNS Trojan, domain
-SlowDNS bebas, password panel. Semua domain/IP/UUID adalah input install,
-tidak ada yang tertanam di bundel.
+SlowDNS bebas. Instalasi tanpa password. Semua domain/IP/UUID adalah input
+install, tidak ada yang tertanam di bundel.
 
 ## Cara pakai
 
-- Panel utama: `http://ns1.example.com:2053/panel` — setup pertama isi domain
-  panel (A record) dan NS domain SlowDNS, install layanan dari panel, lalu
-  ambil config dari tombol Copy Link (resolver operator, QType SPF).
+- Panel utama: `http://ns1.example.com:2053/panel` — dashboard langsung
+  masuk tanpa password. Setup pertama pilih Normal VPS (IP publik) atau
+  NAT VPS with Cloudflared, isi domain panel dan NS domain SlowDNS, install
+  layanan dari panel tanpa password. Password panel baru diminta pas bikin /
+  mengubah akun Xray, SSH, dan lain-lain. Ambil config dari tombol Copy Link
+  (resolver operator, QType SPF).
 - Menu Tuning SlowDNS: toggle ON/OFF, OFF kembali persis default aman.
 - Menu Upstream VLESS: mode Dalam (Xray lokal) atau Luar (paste link
   `vless://...` bebas, mis. dari Railway).
@@ -43,4 +46,5 @@ tidak ada yang tertanam di bundel.
 - Binary Xray fork DNSTT untuk panel utama: bila punya binary sendiri taruh
   di `/usr/local/bin/xray` sebelum install; tanpa itu installer memasang Xray
   resmi (fitur DNSTT fork tidak ada di Xray resmi).
-- Ganti password panel default sesudah install.
+- Dashboard terbuka tanpa password; jaga URL panel, password akun tetap
+  wajib untuk membuat / mengubah akun.

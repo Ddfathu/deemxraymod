@@ -5,7 +5,7 @@ DOMAIN_PANEL="${1:-ns1.example.com}"   # A record ke IP VPS ini
 DOMAIN_SLOW1="${2:-slow1.example.com}" # NS record ke DOMAIN_PANEL
 DOMAIN_SLOW2="${3:-slow2.example.com}" # NS record ke DOMAIN_PANEL (Trojan)
 DOMAIN_SLOW3="${4:-slow3.example.com}" # NS record ke DOMAIN_PANEL (server bebas)
-PANEL_PASS="${5:-GANTI_PASSWORD}"
+PANEL_PASS="${5:-}" # opsional: instalasi tanpa password, password akun diatur di panel
 DIR="$(cd "$(dirname "$0")" && pwd)"
 apt-get update -y
 apt-get install -y curl gcc golang-go python3 unzip

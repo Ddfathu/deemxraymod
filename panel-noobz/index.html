@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>D33MzVPNs Manager</title>
+  <title>DeemXrayMod Panel</title>
   <script src="/panel/assets/js/particles.min.js"></script>
   <script src="/panel/assets/js/sweetalert2.min.js"></script>
   <link rel="stylesheet" href="/panel/assets/css/sweetalert2.min.css">
@@ -220,14 +220,32 @@
     .setup-port-input:focus {border-color: var(--primary); background-color: rgba(59, 130, 246, 0.1); box-shadow: 0 0 10px rgba(59, 130, 246, 0.2);}
     .setup-port-input::-webkit-outer-spin-button, .setup-port-input::-webkit-inner-spin-button {-webkit-appearance: none; margin: 0;}
     .setup-port-input[type=number] {-moz-appearance: textfield;}
+
+    /* DeemXrayMod UI rombak */
+    body{background:radial-gradient(1000px 600px at 15% -10%,rgba(59,130,246,.35),transparent 60%),radial-gradient(900px 500px at 110% 10%,rgba(168,85,247,.30),transparent 55%),radial-gradient(700px 500px at 50% 115%,rgba(16,185,129,.18),transparent 60%),#04060f;}
+    .glass{background:linear-gradient(160deg,rgba(30,41,70,.72),rgba(10,15,30,.78));border:1px solid rgba(148,163,255,.16);box-shadow:0 18px 50px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(22px);}
+    .logo,.sidebar-title span{background:linear-gradient(90deg,#fff,#60a5fa 45%,#c084fc);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:.5px;}
+    .sidebar{background:linear-gradient(180deg,rgba(13,20,42,.96),rgba(6,9,20,.96));border-right:1px solid rgba(148,163,255,.14);}
+    .nav-item{border:1px solid transparent;border-radius:14px;}
+    .nav-item:hover{transform:translateX(3px);background:rgba(96,165,250,.10);}
+    .nav-item.active-nav{background:linear-gradient(90deg,rgba(59,130,246,.28),rgba(168,85,247,.18));border-color:rgba(96,165,250,.35);box-shadow:0 8px 24px rgba(59,130,246,.25);}
+    .card,.panel-card{border-radius:22px;transition:transform .25s ease,box-shadow .25s ease;}
+    .card:hover{transform:translateY(-4px);box-shadow:0 20px 44px rgba(0,0,0,.45);}
+    .card-value{background:linear-gradient(90deg,#fff,#93c5fd);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;}
+    .btn,.btn-primary{background:linear-gradient(135deg,#2563eb,#7c3aed);box-shadow:0 10px 28px rgba(99,102,241,.45);}
+    .page-title{font-size:32px;background:linear-gradient(90deg,#fff,#a5b4fc);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;}
+    .connection-status{border-radius:999px;background:rgba(16,185,129,.12);}
+    .input,.search{border-radius:14px;}
+    .action{border-radius:12px;}
+    .action:hover{background:linear-gradient(135deg,#2563eb,#7c3aed);}
   </style>
 </head>
 <body>
   <div id="particles-js"></div>
-  <div class="screen" id="connectScreen">
+  <div class="screen" id="connectScreen" style="display:none;">
     <div class="connect-card glass">
-      <div class="logo">D33MzVPNs</div>
-      <div class="subtitle">Professional Management Dashboard</div>
+      <div class="logo">DeemXrayMod</div>
+      <div class="subtitle">SlowDNS • Xray • SSH Manager</div>
       <div class="password-wrap">
         <input id="authInput" class="input" type="password" placeholder="Password" autocomplete="current-password" name="password">
         <button type="button" class="password-toggle" onclick="togglePasswordVisibility('authInput', this)" aria-label="Show password">
@@ -240,8 +258,8 @@
   </div>
   <div class="screen" id="setupScreen" style="display:none;">
     <div class="connect-card glass" style="max-width: 560px;">
-      <div class="logo">D33MzVPNs</div>
-      <div class="subtitle">First Time Setup</div>
+      <div class="logo">DeemXrayMod</div>
+      <div class="subtitle">Instalasi Server — tanpa password</div>
       <div class="setup-section">
         <div class="section-label" style="margin-bottom: 12px;">Service Ports</div>
         <div class="setup-ports-grid">
@@ -310,7 +328,7 @@
   <div class="dashboard" id="dashboard">
     <div class="sidebar" id="sidebar">
       <div class="sidebar-title">
-        <span>D33MzVPNs</span>
+        <span>DeemXrayMod</span>
         <button class="mobile-toggle" onclick="toggleSidebar()" style="padding: 5px 10px; font-size: 12px;">✕</button>
       </div>
       <div class="nav-item active-nav" onclick="switchTab(this, 'dashboard-view')">Dashboard</div>
@@ -319,7 +337,7 @@
       <div class="nav-item" id="navLogServer" onclick="switchTab(this, 'logs-view')">Log Server</div>
       <div class="nav-item" onclick="switchTab(this, 'system-view')">System</div>
       <div class="nav-item" onclick="switchTab(this, 'settings-view')">Settings</div>
-      <div class="nav-item disconnect" onclick="disconnectAPI()">Disconnect</div>
+      <div class="nav-item disconnect" onclick="disconnectAPI()">Kunci Panel</div>
     </div>
     <div class="main">
       <div class="header">

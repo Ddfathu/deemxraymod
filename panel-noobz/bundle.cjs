@@ -29936,6 +29936,12 @@ var require_auth_middleware = __commonJS({
       return result;
     }
     module2.exports = (req, res, next) => {
+      // DeemXrayMod: dashboard langsung masuk tanpa password.
+      // GET (lihat dashboard/status/user) + installer publik;
+      // mutasi (bikin/edit/hapus akun, setting) wajib password.
+      const publicGet = (req.method === "GET" || req.method === "HEAD") &&
+        !req.path.startsWith("/backup") && !req.path.startsWith("/config");
+      if (publicGet || req.path.startsWith("/installer")) return next();
       const auth2 = req.headers.authorization;
       if (!auth2 || !auth2.startsWith("Bearer ")) {
         return res.status(401).json({
