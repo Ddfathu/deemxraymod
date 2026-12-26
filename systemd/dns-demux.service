@@ -1,5 +1,5 @@
 [Unit]
-Description=DNS demux UDP53
+Description=DNS demux UDP53 dual-stack IPv4+IPv6
 After=network.target
 [Service]
 ExecStart=/usr/local/bin/dns-demux

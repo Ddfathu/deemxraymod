@@ -339,7 +339,7 @@
       <div class="form-group" style="margin-top: 15px; text-align: left;">
         <label>Domain Utama *</label>
         <input type="text" id="setupDomain" class="input" placeholder="vpn.example.com" autocomplete="off">
-        <div class="setup-hint" id="setupDomainHint">Domain harus mengarah ke IP server ini dan port 80 dapat diakses publik untuk validasi Let's Encrypt</div>
+        <div class="setup-hint" id="setupDomainHint">Domain harus mengarah ke IP server ini (record A untuk IPv4 dan/atau AAAA untuk IPv6; tambahkan AAAA bila VPS punya IPv6 publik) dan port 80 dapat diakses publik untuk validasi Let's Encrypt</div>
       </div>
       <button class="btn" id="setupInstallBtn" onclick="startInstall()" style="margin-top: 20px;">Start Installation</button>
       <div id="setupProgress" style="display:none; margin-top: 20px; text-align: left;">
@@ -845,7 +845,7 @@
                 <div class="swal-form-group" style="margin-bottom: 15px;">
                   <label for="xray_ns_domain">NS Domain</label>
                   <input type="text" id="xray_ns_domain" class="swal-custom-input" placeholder="e.g., ns.example.com" autocomplete="off" spellcheck="false">
-                  <p style="color: var(--muted); font-size: 12px;">Gunakan domain NS yang didelegasikan ke IP server. Config Xray harus memiliki inbound DNSTT; penyimpanan akan merestart Xray.</p>
+                  <p style="color: var(--muted); font-size: 12px;">Gunakan domain NS yang didelegasikan ke server ini. Hostname ns tujuan NS boleh punya record A (IPv4) dan/atau AAAA (IPv6) — tambahkan AAAA bila VPS punya IPv6 publik, server UDP 53 sudah dual-stack. Config Xray harus memiliki inbound DNSTT; penyimpanan akan merestart Xray. Generator config tidak berubah.</p>
                 </div>
                 <button type="button" class="btn-sm btn-success" id="saveNsDomainBtn" onclick="saveNsDomain()">Save NS Domain</button>
                 <hr style="border-color: rgba(148,163,184,.2); margin: 18px 0;">
@@ -886,6 +886,16 @@
                 <div class="form-group"><label for="upstream3_sni">SNI / Host header (kosong = host)</label>
                   <input type="text" id="upstream3_sni" class="swal-custom-input" autocomplete="off" spellcheck="false"></div>
                 <button type="button" class="btn-sm btn-success" onclick="saveUpstreamSlow3()">Simpan + Terapkan + Restart Xray</button>
+                <hr style="border-color: rgba(148,163,184,.2); margin: 18px 0;">
+                <h4 style="margin-bottom: 12px; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 1px;">Jalur SlowDNS</h4>
+                <p style="color: var(--muted); font-size: 12px;">Buat A/B speed sendiri. <b>Demux IPv6 ON</b> = UDP 53 dual-stack IPv4+IPv6 (kondisi sekarang), OFF = IPv4 saja. <b>Upstream Hop ON</b> = slow VLESS lewat hop upstream di atas (Dalam/Luar), OFF = direct tanpa hop (jalur pagi kemarin). OFF dua-duanya = persis jalur lama. Kalau speed tetap sama, balikin ON lagi. Status: <b id="jalur_status">-</b></p>
+                <div class="form-group">
+                  <label><input type="checkbox" id="jalur_demux_ipv6"> Demux IPv6 ON (dual-stack)</label>
+                </div>
+                <div class="form-group">
+                  <label><input type="checkbox" id="jalur_upstream_hop"> Upstream Hop ON</label>
+                </div>
+                <button type="button" class="btn-sm btn-success" onclick="saveJalur()">Terapkan Jalur</button>
               </div>
             </div>
           </div>

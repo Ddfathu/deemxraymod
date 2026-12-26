@@ -1,4 +1,10 @@
-// Fast UDP53 demux v2: *.slow2.example.com -> 127.0.0.1:5355, else -> 127.0.0.1:5353
+// Fast UDP53 demux v3 dual-stack: dengar IPv4 (DEMUX_BIND, default 0.0.0.0)
+// DAN IPv6 (DEMUX_BIND6, default ::, IPV6_V6ONLY=1) di port yang sama.
+// Matikan IPv6: DEMUX_IPV6=0. Kalau bind IPv6 gagal (VPS tanpa IPv6),
+// demux tetap jalan IPv4 saja, tidak mati. Backend tetap 127.0.0.1:
+// *.slow3.example.com -> 5356 (slow5), *.slow2.example.com -> 5355 (Trojan),
+// selain itu -> 5353 (VLESS). Balasan dikirim lewat socket family client-nya,
+// jadi config lama IPv4 dan query IPv6 sama-sama dijawab.
 // Single upstream socket per backend (no per-client socket leak).
 // Return mapping by (backend, DNS ID, qname) in a capped hash table with expiry.
 #define _GNU_SOURCE
@@ -30,12 +36,13 @@ static int PORT_VLESS = 5353, PORT_TROJAN = 5355, PORT_SLOW5 = 5356, LISTEN_PORT
 
 typedef struct {
     uint64_t key;            // 0 = empty
-    struct sockaddr_in client;
+    struct sockaddr_storage client; // IPv4 atau IPv6
+    socklen_t client_len;
     time_t expire;
 } Entry;
 
 static Entry map_[MAPSIZE];
-static int epfd, srvfd, upfd[3]; // 0=vless 5353, 1=trojan 5355, 2=slow5 5356
+static int epfd, srvfd, srvfd6 = -1, upfd[3]; // 0=vless 5353, 1=trojan 5355, 2=slow5 5356
 
 static int set_nonblock(int fd){ int f=fcntl(fd,F_GETFL,0); return fcntl(fd,F_SETFL,f|O_NONBLOCK); }
 
@@ -85,22 +92,22 @@ static uint64_t pkt_key(const unsigned char *d, int len, int backend_idx){
     return h?h:1;
 }
 
-static void map_put(uint64_t key, struct sockaddr_in *c, time_t now){
+static void map_put(uint64_t key, struct sockaddr_storage *c, socklen_t clen, time_t now){
     if(!key) return;
     uint32_t h=(uint32_t)(key^(key>>32));
     Entry *victim=NULL;
     for(int k=0;k<MAXPROBE;k++){
         Entry *e=&map_[(h+k)&(MAPSIZE-1)];
         if(e->key==0 || e->key==key || e->expire<=now){
-            e->key=key; e->client=*c; e->expire=now+EXPIRE_SEC; return;
+            e->key=key; e->client=*c; e->client_len=clen; e->expire=now+EXPIRE_SEC; return;
         }
         if(!victim || e->expire<victim->expire) victim=e;
     }
     // table pressure: evict oldest probed
-    victim->key=key; victim->client=*c; victim->expire=now+EXPIRE_SEC;
+    victim->key=key; victim->client=*c; victim->client_len=clen; victim->expire=now+EXPIRE_SEC;
 }
 
-static int map_get(uint64_t key, struct sockaddr_in *out, time_t now){
+static int map_get(uint64_t key, struct sockaddr_storage *out, socklen_t *outlen, time_t now){
     if(!key) return 0;
     uint32_t h=(uint32_t)(key^(key>>32));
     for(int k=0;k<MAXPROBE;k++){
@@ -108,14 +115,14 @@ static int map_get(uint64_t key, struct sockaddr_in *out, time_t now){
         if(e->key==0) return 0;
         if(e->key==key){
             if(e->expire<=now){ e->key=0; return 0; }
-            *out=e->client;
+            *out=e->client; *outlen=e->client_len;
             return 1;
         }
     }
     return 0;
 }
 
-static void worker(const char *bind_ip){
+static void worker(const char *bind_ip, const char *bind_ip6){
     srvfd=socket(AF_INET,SOCK_DGRAM,0);
     int one=1, buf=8*1024*1024;
     setsockopt(srvfd,SOL_SOCKET,SO_REUSEADDR,&one,sizeof(one));
@@ -129,6 +136,30 @@ static void worker(const char *bind_ip){
     epfd=epoll_create1(0);
     struct epoll_event ev={.events=EPOLLIN,.data.u32=0};
     epoll_ctl(epfd,EPOLL_CTL_ADD,srvfd,&ev);
+    // Socket IPv6 terpisah (V6ONLY=1) supaya bind IPv4 di atas tidak berubah.
+    if(bind_ip6){
+        srvfd6=socket(AF_INET6,SOCK_DGRAM,0);
+        if(srvfd6>=0){
+            int v6only=1;
+            setsockopt(srvfd6,IPPROTO_IPV6,IPV6_V6ONLY,&v6only,sizeof(v6only));
+            setsockopt(srvfd6,SOL_SOCKET,SO_REUSEADDR,&one,sizeof(one));
+            setsockopt(srvfd6,SOL_SOCKET,SO_REUSEPORT,&one,sizeof(one));
+            setsockopt(srvfd6,SOL_SOCKET,SO_RCVBUF,&buf,sizeof(buf));
+            setsockopt(srvfd6,SOL_SOCKET,SO_SNDBUF,&buf,sizeof(buf));
+            struct sockaddr_in6 a6={.sin6_family=AF_INET6,.sin6_port=htons(LISTEN_PORT)};
+            if(inet_pton(AF_INET6,bind_ip6,&a6.sin6_addr)!=1 ||
+               bind(srvfd6,(struct sockaddr*)&a6,sizeof(a6))<0){
+                perror("bind6 (lanjut IPv4 saja)");
+                close(srvfd6); srvfd6=-1;
+            } else {
+                set_nonblock(srvfd6);
+                struct epoll_event ev6={.events=EPOLLIN,.data.u32=1};
+                epoll_ctl(epfd,EPOLL_CTL_ADD,srvfd6,&ev6);
+            }
+        } else {
+            perror("socket6 (lanjut IPv4 saja)");
+        }
+    }
     int ports[3]={PORT_VLESS,PORT_TROJAN,PORT_SLOW5};
     for(int b=0;b<3;b++){
         upfd[b]=socket(AF_INET,SOCK_DGRAM,0);
@@ -138,14 +169,14 @@ static void worker(const char *bind_ip){
         be.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
         if(connect(upfd[b],(struct sockaddr*)&be,sizeof(be))<0){ perror("connect"); _exit(1); }
         set_nonblock(upfd[b]);
-        struct epoll_event uev={.events=EPOLLIN,.data.u32=1+b};
+        struct epoll_event uev={.events=EPOLLIN,.data.u32=2+b};
         epoll_ctl(epfd,EPOLL_CTL_ADD,upfd[b],&uev);
     }
 
     static unsigned char bufs[BATCH][BUFSZ];
     static struct mmsghdr msgs[BATCH];
     static struct iovec iovs[BATCH];
-    static struct sockaddr_in addrs[BATCH];
+    static struct sockaddr_storage addrs[BATCH];
     struct epoll_event events[64];
 
     for(;;){
@@ -153,34 +184,36 @@ static void worker(const char *bind_ip){
         if(n<0){ if(errno==EINTR) continue; perror("epoll"); _exit(1); }
         time_t now=time(NULL);
         for(int i=0;i<n;i++){
-            uint32_t tag=events[i].data.u32;
-            int fd = tag==0 ? srvfd : upfd[tag-1];
+            uint32_t tag=events[i].data.u32; // 0=srv IPv4, 1=srv IPv6, 2..4=backend
+            int fd = tag==0 ? srvfd : (tag==1 ? srvfd6 : upfd[tag-2]);
             for(;;){
                 for(int j=0;j<BATCH;j++){
                     iovs[j].iov_base=bufs[j]; iovs[j].iov_len=BUFSZ;
                     memset(&msgs[j],0,sizeof(msgs[j]));
                     msgs[j].msg_hdr.msg_iov=&iovs[j]; msgs[j].msg_hdr.msg_iovlen=1;
-                    if(tag==0){
+                    if(tag<2){
                         msgs[j].msg_hdr.msg_name=&addrs[j];
                         msgs[j].msg_hdr.msg_namelen=sizeof(addrs[j]);
                     }
                 }
                 int r=recvmmsg(fd,msgs,BATCH,0,NULL);
                 if(r<=0) break;
-                if(tag==0){
+                if(tag<2){
                     // client -> backend, grouped send per packet (connect socket)
                     for(int j=0;j<r;j++){
                         int b=has_suffix(bufs[j],msgs[j].msg_len,SUFFIX5,SUFFIX5_LEN)?2:(has_suffix(bufs[j],msgs[j].msg_len,SUFFIX,SUFFIX_LEN)?1:0);
-                        map_put(pkt_key(bufs[j],msgs[j].msg_len,b),&addrs[j],now);
+                        map_put(pkt_key(bufs[j],msgs[j].msg_len,b),&addrs[j],
+                                msgs[j].msg_hdr.msg_namelen,now);
                         send(upfd[b],bufs[j],msgs[j].msg_len,MSG_DONTWAIT);
                     }
                 } else {
-                    int b=tag-1;
+                    int b=tag-2;
                     for(int j=0;j<r;j++){
-                        struct sockaddr_in client;
-                        if(map_get(pkt_key(bufs[j],msgs[j].msg_len,b),&client,now)){
-                            sendto(srvfd,bufs[j],msgs[j].msg_len,MSG_DONTWAIT,
-                                   (struct sockaddr*)&client,sizeof(client));
+                        struct sockaddr_storage client; socklen_t clen=0;
+                        if(map_get(pkt_key(bufs[j],msgs[j].msg_len,b),&client,&clen,now)){
+                            int outfd = client.ss_family==AF_INET6 && srvfd6>=0 ? srvfd6 : srvfd;
+                            sendto(outfd,bufs[j],msgs[j].msg_len,MSG_DONTWAIT,
+                                   (struct sockaddr*)&client,clen);
                         }
                     }
                 }
@@ -194,15 +227,20 @@ int main(void){
     SUFFIX_LEN=strlen(SUFFIX); SUFFIX5_LEN=strlen(SUFFIX5);
     const char *bind_ip=getenv("DEMUX_BIND");
     if(!bind_ip||!*bind_ip) bind_ip="0.0.0.0";
+    const char *bind_ip6=getenv("DEMUX_BIND6");
+    if(!bind_ip6||!*bind_ip6) bind_ip6="::";
+    const char *v6off=getenv("DEMUX_IPV6");
+    if(v6off && v6off[0]=='0') bind_ip6=NULL; // DEMUX_IPV6=0: IPv4 saja
     const char *e;
     if((e=getenv("DEMUX_PORT"))) LISTEN_PORT=atoi(e);
     if((e=getenv("DEMUX_VLESS_PORT"))) PORT_VLESS=atoi(e);
     if((e=getenv("DEMUX_TROJAN_PORT"))) PORT_TROJAN=atoi(e);
+    if((e=getenv("DEMUX_SLOW5_PORT"))) PORT_SLOW5=atoi(e);
     int workers=2;
     if((e=getenv("DEMUX_WORKERS"))) workers=atoi(e);
     if(workers<1) workers=1;
     signal(SIGPIPE,SIG_IGN);
-    for(int i=1;i<workers;i++) if(fork()==0) worker(bind_ip);
-    worker(bind_ip);
+    for(int i=1;i<workers;i++) if(fork()==0) worker(bind_ip,bind_ip6);
+    worker(bind_ip,bind_ip6);
     return 0;
 }

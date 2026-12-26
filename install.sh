@@ -45,4 +45,4 @@ done
 systemctl daemon-reload
 systemctl enable --now xray dns-demux dnstt-slow5 slow5-gateway panel5 noobzvpns-api || true
 echo "Selesai. Panel utama: http://$DOMAIN_PANEL:2053/panel  Panel slow bebas: http://$DOMAIN_PANEL:2054/"
-echo "DNS: A $DOMAIN_PANEL -> IP VPS; NS $DOMAIN_SLOW1/$DOMAIN_SLOW2/$DOMAIN_SLOW3 -> $DOMAIN_PANEL"
+echo "DNS: A $DOMAIN_PANEL -> IPv4 VPS; bila VPS punya IPv6 publik tambahkan juga AAAA $DOMAIN_PANEL -> IPv6 VPS (demux UDP 53 sudah dual-stack IPv4+IPv6); NS $DOMAIN_SLOW1/$DOMAIN_SLOW2/$DOMAIN_SLOW3 -> $DOMAIN_PANEL"

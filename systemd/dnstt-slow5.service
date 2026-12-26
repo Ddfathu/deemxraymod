@@ -3,7 +3,7 @@ Description=DNSTT server bebas
 After=network.target
 EnvironmentFile=-/etc/d2slowdns/env
 [Service]
-ExecStart=/bin/sh -c '/usr/local/bin/dnstt-server -udp 127.0.0.1:5356 -mtu 1232 $DOMAIN_SLOW3 127.0.0.1:10009'
+ExecStart=/bin/sh -c '/usr/local/bin/dnstt-server -udp "[::]:5356" -mtu 1232 $DOMAIN_SLOW3 127.0.0.1:10009'
 Restart=always
 [Install]
 WantedBy=multi-user.target

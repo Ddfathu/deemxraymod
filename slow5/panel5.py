@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Panel DNS slow5 - single file, login GANTI_PASSWORD, port 2054
 # Menu: generator config, tuning KCP, mode upstream (bebas SOCKS / VLESS tetap)
-import base64, html, json, os, shutil, subprocess, time, urllib.parse
+import base64, html, json, os, shutil, socket, subprocess, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 PASSWORD = "GANTI_PASSWORD"
@@ -168,6 +168,7 @@ button{{background:#2563eb;color:#fff;border:0;padding:10px 18px;border-radius:8
 <p>Server DNSTT sendiri (source terbuka) di Singapore<br>
 Domain NS: <b>{DOMAIN}</b> &middot; KCP window server: <b>{st["window"] if st.get("enabled") else DEFAULT_WINDOW}</b><br>
 Mode upstream: <b>{esc(mode_label)}</b> &middot; Upstream VLESS tetap: <b>{esc(up_label)}</b></p>
+<p>UDP 53 dual-stack IPv4+IPv6: hostname ns tujuan NS domain ini boleh punya record A (IPv4) dan/atau AAAA (IPv6 publik statis). Config yang digenerate tidak berubah.</p>
 <p>Status: dnstt-slow5 <b class="{'ok' if svc('dnstt-slow5') == 'active' else 'bad'}">{svc('dnstt-slow5')}</b> &middot; gateway <b class="{'ok' if gw == 'active' else 'bad'}">{gw}</b> &middot; demux <b>{svc('dns-demux')}</b> &middot; xray <b>{svc('xray')}</b></p>
 <p>{esc(msg)}</p></div>
 <div class="card"><h2>Generator Config VLESS+DNSTT (resolver operator)</h2>
@@ -309,5 +310,16 @@ class H(BaseHTTPRequestHandler):
         else:
             self.send_html(page())
 
+class DualStackHTTPServer(HTTPServer):
+    # [::]:2054 dengan V6ONLY=0 = IPv6 + IPv4 (v4-mapped) satu socket.
+    address_family = socket.AF_INET6
+    def server_bind(self):
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
 if __name__ == "__main__":
-    HTTPServer(("0.0.0.0", 2054), H).serve_forever()
+    try:
+        DualStackHTTPServer(("::", 2054), H).serve_forever()
+    except OSError:
+        # VPS tanpa IPv6: panel tetap jalan IPv4 saja.
+        HTTPServer(("0.0.0.0", 2054), H).serve_forever()

@@ -464,9 +464,9 @@ function updateSetupDomainHint() {
   if (document.getElementById("setupServerType").value === "nat") {
     hintEl.textContent = `Tambahkan domain ini sebagai Published application route di Cloudflare Tunnel. Untuk trafik HTTP/WebSocket Xray, arahkan Service URL ke http://127.0.0.1:${p}.`;
   } else if (p === "80") {
-    hintEl.innerHTML = "Domain harus mengarah ke IP server ini dan port 80 dapat diakses publik untuk validasi Let's Encrypt";
+    hintEl.innerHTML = "Domain harus mengarah ke IP server ini (record A untuk IPv4 dan/atau AAAA untuk IPv6; tambahkan AAAA bila VPS punya IPv6 publik) dan port 80 dapat diakses publik untuk validasi Let's Encrypt";
   } else {
-    hintEl.innerHTML = `Domain harus mengarah ke IP server ini. Karena menggunakan custom port, pastikan request publik (port 80) diteruskan ke port <b>${escapeHtml(p)}</b> pada VPS untuk validasi Let's Encrypt`;
+    hintEl.innerHTML = `Domain harus mengarah ke IP server ini (A untuk IPv4 dan/atau AAAA untuk IPv6). Karena menggunakan custom port, pastikan request publik (port 80) diteruskan ke port <b>${escapeHtml(p)}</b> pada VPS untuk validasi Let's Encrypt`;
   }
 }
 
@@ -1667,6 +1667,7 @@ async function loadHaproxyConfig() {
       haproxyDomain = data.domain || "";
       loadTuning();
       loadUpstreamSlow3();
+      loadJalur();
     }
   } catch (e) {}
 }
@@ -1827,6 +1828,44 @@ async function saveUpstreamSlow3() {
   } catch (e) { DarkSwal.fire({ icon: "error", title: "Gagal", text: e.message }); }
 }
 
+async function loadJalur() {
+  try {
+    const res = await fetchWithRetry(API + "/api/server/dnstt/jalur", { headers: { "Authorization": getAuthHeader() } });
+    const data = await res.json();
+    if (!data.success) return;
+    const j = data.jalur;
+    document.getElementById("jalur_demux_ipv6").checked = !!j.demuxIpv6;
+    document.getElementById("jalur_upstream_hop").checked = !!j.upstreamHop;
+    document.getElementById("jalur_status").textContent =
+      "Demux IPv6 " + (j.demuxIpv6 ? "ON" : "OFF") + " · Hop " + (j.upstreamHop ? "ON" : "OFF (direct lama)");
+  } catch (e) {}
+}
+async function saveJalur() {
+  const payload = {
+    demuxIpv6: document.getElementById("jalur_demux_ipv6").checked,
+    upstreamHop: document.getElementById("jalur_upstream_hop").checked
+  };
+  const confirm = await DarkSwal.fire({
+    title: "Terapkan Jalur SlowDNS?",
+    text: "Demux IPv6 " + (payload.demuxIpv6 ? "ON (dual-stack)" : "OFF (IPv4 saja)") +
+      ", Upstream Hop " + (payload.upstreamHop ? "ON" : "OFF (direct, jalur pagi kemarin)") +
+      ". Demux/Xray direstart, koneksi SlowDNS putus sebentar.",
+    icon: "warning", showCancelButton: true, confirmButtonText: "Ya, Terapkan", cancelButtonText: "Batal"
+  });
+  if (!confirm.isConfirmed) { loadJalur(); return; }
+  DarkSwal.fire({ title: "Menerapkan...", didOpen: () => DarkSwal.showLoading() });
+  try {
+    const res = await fetchWithRetry(API + "/api/server/dnstt/jalur", {
+      method: "PUT", headers: { "Content-Type": "application/json", "Authorization": getAuthHeader() },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || "Gagal");
+    DarkSwal.fire({ icon: "success", title: "Berhasil", text: data.message });
+    loadJalur(); loadUpstreamSlow3();
+  } catch (e) { DarkSwal.fire({ icon: "error", title: "Gagal", text: e.message }); loadJalur(); }
+}
+
 async function saveNsDomain() {
   if (!xrayRunning) {
     DarkSwal.fire({ icon: "warning", title: "Xray tidak berjalan", text: "Aktifkan service Xray sebelum menyimpan NS Domain." });
@@ -1840,7 +1879,7 @@ async function saveNsDomain() {
     nsDomain = new URL("http://" + value).hostname.toLowerCase();
     if (nsDomain.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(nsDomain) || /^\d+\.\d+\.\d+\.\d+$/.test(nsDomain)) throw new Error();
   } catch {
-    DarkSwal.fire({ icon: "warning", title: "NS Domain tidak valid", text: "Masukkan hostname seperti ns.example.com." });
+    DarkSwal.fire({ icon: "warning", title: "NS Domain tidak valid", text: "Masukkan hostname seperti ns.example.com (bukan IP). Hostname ns itu boleh punya record A (IPv4) dan/atau AAAA (IPv6); NS domain SlowDNS tetap menunjuk ke hostname ns tersebut." });
     return;
   }
   const result = await DarkSwal.fire({

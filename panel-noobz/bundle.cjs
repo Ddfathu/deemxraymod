@@ -32898,10 +32898,96 @@ var require_server_controller = __commonJS({
           if (st.sni && /[\s/:?#@]/.test(st.sni)) throw new Error("SNI tidak valid");
         }
         up3Apply(st);
+        try { const j = jalurRead(); j.upstreamHop = true; _tFs.writeFileSync(JALUR_STATE, JSON.stringify(j, null, 2)); } catch (e) {}
         res.json({ success: true, message: st.mode === "dalam"
           ? "Upstream slow3 mode DALAM diterapkan (Xray lokal Singapore), Xray direstart"
           : "Upstream slow3 mode LUAR diterapkan (" + st.host + ":" + st.port + "), Xray direstart",
           upstream: st });
+      } catch (err) { res.status(500).json({ success: false, message: String(err.message || err) }); }
+    };
+
+
+    // === Jalur SlowDNS: toggle Demux IPv6 + Upstream Hop (patch Pepper) ===
+    // Default = kondisi sekarang (terdeteksi). OFF dua-duanya = jalur pagi
+    // kemarin: demux IPv4 saja + vless-dnstt direct tanpa hop lokal.
+    var JALUR_STATE = "/etc/noobzvpns/slowdns-jalur.json";
+    var JALUR_DROPIN = "/etc/systemd/system/dns-demux.service.d/30-jalur.conf";
+    function jalurDetect() {
+      let demuxIpv6 = true, upstreamHop = false;
+      try { if (/DEMUX_IPV6=0/.test(_tFs.readFileSync(JALUR_DROPIN, "utf8"))) demuxIpv6 = false; } catch (e) {}
+      try {
+        const cfg = JSON.parse(_tFs.readFileSync("/usr/local/etc/xray/config.json", "utf8"));
+        upstreamHop = (cfg.routing?.rules || []).some((r) =>
+          Array.isArray(r.inboundTag) && r.inboundTag.includes("vless-dnstt") && r.outboundTag === "upstream-slow3");
+      } catch (e) {}
+      return { demuxIpv6, upstreamHop };
+    }
+    function jalurRead() {
+      try { return { ...jalurDetect(), ...JSON.parse(_tFs.readFileSync(JALUR_STATE, "utf8")) }; }
+      catch (e) { return jalurDetect(); }
+    }
+    function jalurApplyDemux(enabled) {
+      const prev = (() => { try { return _tFs.readFileSync(JALUR_DROPIN, "utf8"); } catch (e) { return null; } })();
+      try {
+        _tFs.mkdirSync("/etc/systemd/system/dns-demux.service.d", { recursive: true });
+        _tFs.writeFileSync(JALUR_DROPIN, "[Service]\nEnvironment=DEMUX_IPV6=" + (enabled ? "1" : "0") + "\n");
+        _tExec("systemctl daemon-reload && systemctl restart dns-demux && systemctl is-active --quiet dns-demux", { timeout: 30000 });
+      } catch (e) {
+        try {
+          if (prev === null) _tFs.unlinkSync(JALUR_DROPIN); else _tFs.writeFileSync(JALUR_DROPIN, prev);
+          _tExec("systemctl daemon-reload && systemctl restart dns-demux", { timeout: 30000 });
+        } catch (_) {}
+        throw new Error("Demux gagal restart, setting lama dipulihkan: " + String(e.message || e));
+      }
+    }
+    function jalurApplyHop(enabled) {
+      if (enabled) { up3Apply(up3Read()); return; }
+      // OFF = jalur pagi kemarin: vless-dnstt langsung direct, hop dicabut.
+      const cfgPath = "/usr/local/etc/xray/config.json";
+      const original = _tFs.readFileSync(cfgPath, "utf8");
+      const cfg = JSON.parse(original);
+      cfg.inbounds = (cfg.inbounds || []).filter((i) => i.tag !== "vless-slow3-local-exit");
+      cfg.outbounds = (cfg.outbounds || []).filter((o) => o.tag !== "upstream-slow3");
+      cfg.routing = cfg.routing || {};
+      cfg.routing.rules = (cfg.routing.rules || []).filter((r) =>
+        !(Array.isArray(r.inboundTag) && (r.inboundTag.includes("vless-dnstt") || r.inboundTag.includes("vless-slow3-local-exit"))));
+      const ts = new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
+      _tFs.writeFileSync("/root/xray-config-pre-jalur-hopoff-" + ts + ".json", original);
+      const cand = cfgPath + ".cand-jalur.json";
+      _tFs.writeFileSync(cand, JSON.stringify(cfg, null, 2));
+      try {
+        _tExec("/usr/local/bin/xray run -test -config " + cand + " 2>&1", { timeout: 20000 });
+      } catch (e) {
+        try { _tFs.unlinkSync(cand); } catch (_) {}
+        throw new Error("Config ditolak Xray: " + String(e.stdout || e.message || e).slice(-400));
+      }
+      _tFs.renameSync(cand, cfgPath);
+      try {
+        _tExec("systemctl restart xray && systemctl is-active --quiet xray", { timeout: 30000 });
+      } catch (e) {
+        _tFs.writeFileSync(cfgPath, original);
+        try { _tExec("systemctl restart xray", { timeout: 30000 }); } catch (_) {}
+        throw new Error("Xray gagal start, config lama dipulihkan: " + String(e.message || e));
+      }
+    }
+    exports2.getJalur = (req, res) => { res.json({ success: true, jalur: jalurRead(), detected: jalurDetect() }); };
+    exports2.updateJalur = (req, res) => {
+      try {
+        const b = req.body || {};
+        const prev = jalurRead();
+        const st = {
+          demuxIpv6: b.demuxIpv6 !== undefined ? !!b.demuxIpv6 : prev.demuxIpv6,
+          upstreamHop: b.upstreamHop !== undefined ? !!b.upstreamHop : prev.upstreamHop
+        };
+        const det = jalurDetect();
+        // Hop dulu (Xray), baru demux: kalau hop gagal, demux belum tersentuh.
+        if (st.upstreamHop !== det.upstreamHop) jalurApplyHop(st.upstreamHop);
+        if (st.demuxIpv6 !== det.demuxIpv6) jalurApplyDemux(st.demuxIpv6);
+        _tFs.mkdirSync("/etc/noobzvpns", { recursive: true });
+        _tFs.writeFileSync(JALUR_STATE, JSON.stringify(st, null, 2));
+        res.json({ success: true, jalur: st, message:
+          "Jalur SlowDNS diterapkan: Demux IPv6 " + (st.demuxIpv6 ? "ON (dual-stack)" : "OFF (IPv4 saja)") +
+          ", Upstream Hop " + (st.upstreamHop ? "ON" : "OFF (direct, jalur pagi kemarin)") });
       } catch (err) { res.status(500).json({ success: false, message: String(err.message || err) }); }
     };
 
@@ -32957,6 +33043,8 @@ var require_server_routes = __commonJS({
     router.put("/dnstt/tuning", controller.updateTuning);
     router.get("/dnstt/upstream-slow3", controller.getUpstreamSlow3);
     router.put("/dnstt/upstream-slow3", controller.updateUpstreamSlow3);
+    router.get("/dnstt/jalur", controller.getJalur);
+    router.put("/dnstt/jalur", controller.updateJalur);
     module2.exports = router;
   }
 });
