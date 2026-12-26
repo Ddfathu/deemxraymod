@@ -20,7 +20,12 @@ if [ ! -x /usr/local/bin/xray ]; then
 fi
 mkdir -p /etc/noobzvpns/app /usr/local/etc/xray /etc/d2slowdns
 cp "$DIR/panel-noobz/bundle.cjs" /etc/noobzvpns/app/
-cp "$DIR/panel-noobz/app.js" "$DIR/panel-noobz/index.html" /etc/noobzvpns/app/ 2>/dev/null || true
+# public/assets wajib: tanpa ini panel blank (app.js/css/font 404)
+mkdir -p /etc/noobzvpns/app/public
+cp -r "$DIR/panel-noobz/public/." /etc/noobzvpns/app/public/
+for f in /etc/noobzvpns/app/public/assets/fonts/*.woff2.b64; do
+  [ -e "$f" ] && base64 -d "$f" > "${f%.b64}" && rm -f "$f"
+done
 # demux UDP 53
 gcc -O2 -o /usr/local/bin/dns-demux "$DIR/demux/dns-demux.c" -lpthread
 # server slow bebas + gateway + panel5
