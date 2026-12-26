@@ -103,6 +103,7 @@ function persistTokens(access, refresh) {
   REFRESH_TOKEN = refresh;
   localStorage.setItem("accessToken", access);
   localStorage.setItem("refreshToken", refresh);
+  updateAdminUI();
 }
 
 function clearSession() {
@@ -110,6 +111,57 @@ function clearSession() {
   REFRESH_TOKEN = "";
   localStorage.removeItem("accessToken");
   localStorage.removeItem("refreshToken");
+  updateAdminUI();
+}
+
+function isAdmin() { return !!ACCESS_TOKEN; }
+
+function updateAdminUI() {
+  const status = document.getElementById("adminStatus");
+  const loginBtn = document.getElementById("adminLoginBtn");
+  const logoutBtn = document.getElementById("adminLogoutBtn");
+  if (!status || !loginBtn || !logoutBtn) return;
+  if (isAdmin()) {
+    status.innerText = "Login sebagai Admin — bisa bikin / ubah akun.";
+    status.style.color = "#10b981";
+    loginBtn.style.display = "none";
+    logoutBtn.style.display = "block";
+  } else {
+    status.innerText = "Mode tamu — hanya bisa lihat. Login admin untuk bikin akun.";
+    status.style.color = "";
+    loginBtn.style.display = "block";
+    logoutBtn.style.display = "none";
+  }
+}
+
+async function loginAdmin() {
+  if (isAdmin()) { updateAdminUI(); return true; }
+  const ok = await ensurePassword();
+  updateAdminUI();
+  if (ok) DarkSwal.fire({ icon: "success", title: "Login Admin berhasil", text: "Sekarang bisa bikin / ubah akun tanpa password lagi.", timer: 1800, showConfirmButton: false });
+  return ok;
+}
+
+async function logoutAdmin() {
+  const confirmResult = await DarkSwal.fire({
+    title: "Logout Admin?",
+    text: "Sesudah logout, bikin / ubah akun butuh login admin lagi. Dashboard tetap bisa dilihat.",
+    icon: "question",
+    showCancelButton: true,
+    confirmButtonText: "Ya, Logout Admin",
+    cancelButtonText: "Batal"
+  });
+  if (!confirmResult.isConfirmed) return;
+  try {
+    await fetch(API + "/api/logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": getAuthHeader() },
+      body: JSON.stringify({ refreshToken: REFRESH_TOKEN })
+    });
+  } catch (e) {}
+  if (tokenRefreshInterval) { clearInterval(tokenRefreshInterval); tokenRefreshInterval = null; }
+  clearSession();
+  DarkSwal.fire({ icon: "success", title: "Logout Admin berhasil", text: "Kembali ke mode tamu.", timer: 1800, showConfirmButton: false });
 }
 
 function stopAllIntervals() {
@@ -154,8 +206,8 @@ function handleSessionExpired() {
   clearSession();
   DarkSwal.fire({
     icon: "warning",
-    title: "Session Expired",
-    text: "Password akan diminta lagi pas bikin akun"
+    title: "Sesi Admin Berakhir",
+    text: "Login admin lagi untuk bikin / ubah akun"
   }).then(() => {
     isHandlingExpired = false;
   });
@@ -248,7 +300,8 @@ window.onload = function () {
     ACCESS_TOKEN = savedAccess;
     REFRESH_TOKEN = savedRefresh;
   }
-  // Dashboard langsung masuk tanpa password; password diminta pas bikin akun.
+  // Dashboard langsung masuk tanpa password; hanya admin login yang bisa bikin akun.
+  updateAdminUI();
   bootAfterAuth();
 };
 
@@ -258,12 +311,12 @@ async function ensurePassword() {
   if (passwordPromptPromise) return passwordPromptPromise;
   passwordPromptPromise = (async () => {
     const result = await DarkSwal.fire({
-      title: "Password Panel",
-      text: "Masukkan password untuk membuat / mengubah akun",
+      title: "Login Admin",
+      text: "Hanya admin yang bisa bikin / ubah akun. Masukkan password panel.",
       input: "password",
-      inputPlaceholder: "Password",
+      inputPlaceholder: "Password admin",
       showCancelButton: true,
-      confirmButtonText: "Lanjut",
+      confirmButtonText: "Login Admin",
       cancelButtonText: "Batal"
     });
     if (!result.isConfirmed || !result.value) return false;
@@ -287,16 +340,15 @@ async function ensurePassword() {
 }
 
 window.addEventListener("storage", function (e) {
-  if (e.key === "accessToken" && e.newValue) {
-    ACCESS_TOKEN = e.newValue;
-  } else if (e.key === "refreshToken" && e.newValue) {
-    REFRESH_TOKEN = e.newValue;
+  if (e.key === "accessToken") {
+    ACCESS_TOKEN = e.newValue || "";
+    updateAdminUI();
+  } else if (e.key === "refreshToken") {
+    REFRESH_TOKEN = e.newValue || "";
   } else if (e.key === null) {
     ACCESS_TOKEN = "";
     REFRESH_TOKEN = "";
-    if (document.getElementById("dashboard").style.display === "block") {
-      showLoginScreen();
-    }
+    updateAdminUI();
   }
 });
 

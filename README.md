@@ -30,8 +30,10 @@ install, tidak ada yang tertanam di bundel.
 - Panel utama: `http://ns1.example.com:2053/panel` — dashboard langsung
   masuk tanpa password. Setup pertama pilih Normal VPS (IP publik) atau
   NAT VPS with Cloudflared, isi domain panel dan NS domain SlowDNS, install
-  layanan dari panel tanpa password. Password panel baru diminta pas bikin /
-  mengubah akun Xray, SSH, dan lain-lain. Ambil config dari tombol Copy Link
+  layanan dari panel tanpa password. Hanya admin yang bisa bikin / mengubah akun: klik tombol
+  **Login Admin** di sidebar, masukkan password panel, sesudah itu bikin
+  akun Xray, SSH, dan lain-lain tanpa password berulang. Selesai klik
+  **Logout Admin**. Ambil config dari tombol Copy Link
   (resolver operator, QType SPF).
 - Menu Tuning SlowDNS: toggle ON/OFF, OFF kembali persis default aman.
 - Menu Upstream VLESS: mode Dalam (Xray lokal) atau Luar (paste link
@@ -46,5 +48,5 @@ install, tidak ada yang tertanam di bundel.
 - Binary Xray fork DNSTT untuk panel utama: bila punya binary sendiri taruh
   di `/usr/local/bin/xray` sebelum install; tanpa itu installer memasang Xray
   resmi (fitur DNSTT fork tidak ada di Xray resmi).
-- Dashboard terbuka tanpa password; jaga URL panel, password akun tetap
-  wajib untuk membuat / mengubah akun.
+- Dashboard terbuka tanpa password untuk lihat; jaga URL panel. Membuat /
+  mengubah akun wajib login admin, non-admin ditolak backend (401).

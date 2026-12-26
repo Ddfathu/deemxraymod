@@ -337,7 +337,11 @@
       <div class="nav-item" id="navLogServer" onclick="switchTab(this, 'logs-view')">Log Server</div>
       <div class="nav-item" onclick="switchTab(this, 'system-view')">System</div>
       <div class="nav-item" onclick="switchTab(this, 'settings-view')">Settings</div>
-      <div class="nav-item disconnect" onclick="disconnectAPI()">Kunci Panel</div>
+      <div id="adminBox" style="margin-top:40px;padding:16px;border-radius:14px;background:rgba(59,130,246,.08);border:1px solid rgba(96,165,250,.25);">
+        <div id="adminStatus" style="font-size:13px;color:var(--muted);margin-bottom:12px;">Mode tamu — hanya bisa lihat. Login admin untuk bikin akun.</div>
+        <button id="adminLoginBtn" class="btn" style="width:100%;height:46px;" onclick="loginAdmin()">Login Admin</button>
+        <button id="adminLogoutBtn" class="btn" style="width:100%;height:46px;display:none;background:linear-gradient(90deg,#dc2626,#ef4444);" onclick="logoutAdmin()">Logout Admin</button>
+      </div>
     </div>
     <div class="main">
       <div class="header">
