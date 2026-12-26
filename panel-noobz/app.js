@@ -924,10 +924,12 @@ async function loadAllUsers() {
   try {
     const results = await Promise.all([
       noobzRunning ? fetchWithRetry(API + "/api/services/noobz/users", { headers: { "Authorization": getAuthHeader() } }).catch(() => null) : Promise.resolve(null),
-      xrayRunning ? fetchWithRetry(API + "/api/services/xray/users", { headers: { "Authorization": getAuthHeader() } }).catch(() => null) : Promise.resolve(null)
+      xrayRunning ? fetchWithRetry(API + "/api/services/xray/users", { headers: { "Authorization": getAuthHeader() } }).catch(() => null) : Promise.resolve(null),
+      xrayRunning ? fetchWithRetry(API + "/api/services/slowdns/users", { headers: { "Authorization": getAuthHeader() } }).catch(() => null) : Promise.resolve(null)
     ]);
     const noobzRes = results[0];
     const xrayRes = results[1];
+    const slowdnsRes = results[2];
     if (noobzRes && noobzRes.ok) {
       const d = await noobzRes.json();
       if (d.success) {
@@ -950,6 +952,13 @@ async function loadAllUsers() {
     if (xrayRes && xrayRes.ok) {
       const d = await xrayRes.json();
       if (d.success) xrayCurrentUsers = d.users;
+    }
+    if (slowdnsRes && slowdnsRes.ok) {
+      const d = await slowdnsRes.json();
+      if (d.success && Array.isArray(d.users)) {
+        const names = new Set(xrayCurrentUsers.map((u) => u.username));
+        xrayCurrentUsers = xrayCurrentUsers.concat(d.users.filter((u) => !names.has(u.username)));
+      }
     }
     if (!noobzRunning) cachedUsers = [];
     if (!xrayRunning) xrayCurrentUsers = [];
