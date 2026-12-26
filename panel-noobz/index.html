@@ -69,6 +69,7 @@
     .badge-service {padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; display: inline-block;}
     .badge-service-vpn {background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.25);}
     .badge-service-xray {background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.25);}
+    .badge-service-slowdns {background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.25);}
     .panel-card {border-radius: 20px; overflow: hidden; background: rgba(17, 25, 40, 0.4); padding: 25px; margin-bottom: 25px;}
     .section-label {font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin: 0 0 15px 5px; display: flex; align-items: center; gap: 10px;}
     .section-label::after {content: ''; flex: 1; height: 1px; background: var(--border);}
@@ -238,6 +239,36 @@
     .input,.search{border-radius:14px;}
     .action{border-radius:12px;}
     .action:hover{background:linear-gradient(135deg,#2563eb,#7c3aed);}
+    /* === Tema Aurora DeemXrayMod === */
+    :root {--bg: #04070d; --card: rgba(13, 20, 36, 0.72); --border: rgba(148, 197, 255, 0.14); --primary: #22d3ee; --primary-hover: #0891b2; --success: #34d399; --muted: #8ea3bf;}
+    body {background: radial-gradient(900px 500px at 85% -10%, rgba(34,211,238,.16), transparent 60%), radial-gradient(800px 520px at -10% 110%, rgba(52,211,153,.13), transparent 60%), radial-gradient(700px 500px at 55% 120%, rgba(167,139,250,.12), transparent 60%), var(--bg); background-attachment: fixed;}
+    .glass {border: 1px solid var(--border); box-shadow: 0 18px 50px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06);}
+    .logo, .page-title, .sidebar-title {background: linear-gradient(92deg,#fff 10%,#67e8f9 45%,#34d399 75%,#a78bfa); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;}
+    .btn {background: linear-gradient(135deg,#0891b2,#22d3ee 45%,#34d399); box-shadow: 0 8px 26px rgba(34,211,238,.35); letter-spacing:.2px;}
+    .btn:hover {box-shadow: 0 12px 34px rgba(52,211,153,.45);}
+    .btn-primary {background: linear-gradient(135deg,#0891b2,#22d3ee);}
+    .input:focus, .search:focus, .swal-custom-input:focus {border-color: var(--primary) !important; box-shadow: 0 0 0 3px rgba(34,211,238,.18), 0 0 18px rgba(34,211,238,.25) !important;}
+    .sidebar {background: linear-gradient(180deg, rgba(8,15,28,.96), rgba(6,20,24,.94)); border-right: 1px solid rgba(52,211,153,.16);}
+    .nav-item {border: 1px solid transparent;}
+    .nav-item:hover {background: rgba(34,211,238,.07); transform: translateX(3px);}
+    .nav-item.active-nav {background: linear-gradient(90deg, rgba(34,211,238,.16), rgba(52,211,153,.08)); border-color: rgba(34,211,238,.25); border-left: 4px solid var(--success); color:#fff;}
+    .card, .panel-card {transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease;}
+    .card:hover, .panel-card:hover {transform: translateY(-3px); border-color: rgba(34,211,238,.3); box-shadow: 0 20px 44px rgba(0,0,0,.5), 0 0 24px rgba(34,211,238,.08);}
+    .card::before {width: 5px; border-radius: 0 4px 4px 0;}
+    .card-value {letter-spacing: -.5px;}
+    .service-card {border-radius: 18px; background: linear-gradient(160deg, rgba(255,255,255,.045), rgba(255,255,255,.015));}
+    .service-card:hover {border-color: rgba(34,211,238,.45); transform: translateY(-2px);}
+    .service-card.active {border-color: var(--success); background: linear-gradient(160deg, rgba(52,211,153,.16), rgba(34,211,238,.08)); box-shadow: 0 0 0 1px rgba(52,211,153,.35), 0 14px 34px rgba(16,185,129,.22);}
+    .service-card.active .service-card-title {color: #6ee7b7;}
+    tbody tr {transition: background .2s ease;}
+    tbody tr:hover {background: rgba(34,211,238,.05);}
+    .action {background: rgba(34,211,238,.08); border-color: rgba(34,211,238,.22);}
+    .action:hover {background: linear-gradient(135deg,#0891b2,#059669);}
+    .connection-status {box-shadow: 0 0 18px rgba(52,211,153,.18);}
+    .swal-custom-popup {background: linear-gradient(165deg,#0b1526,#07131c) !important; border-color: rgba(34,211,238,.25) !important; box-shadow: 0 24px 60px rgba(0,0,0,.6), 0 0 30px rgba(34,211,238,.1) !important;}
+    ::-webkit-scrollbar {width: 9px; height: 9px;}
+    ::-webkit-scrollbar-thumb {background: linear-gradient(180deg,#155e75,#065f46); border-radius: 99px;}
+    ::-webkit-scrollbar-track {background: rgba(255,255,255,.03);}
   </style>
 </head>
 <body>
@@ -431,6 +462,7 @@
                   <div class="custom-dropdown-option active" data-value="all" onclick="selectServiceFilter('all', 'All Services')">All Services</div>
                   <div class="custom-dropdown-option" data-value="noobz" onclick="selectServiceFilter('noobz', 'Noobz only')">Noobz only</div>
                   <div class="custom-dropdown-option" data-value="xray" onclick="selectServiceFilter('xray', 'Xray only')">Xray only</div>
+                  <div class="custom-dropdown-option" data-value="slowdns" onclick="selectServiceFilter('slowdns', 'SlowDNS only')">SlowDNS only</div>
                 </div>
               </div>
               <input class="search" id="searchInput" placeholder="Search username..." onkeyup="filterUsers()" autocomplete="off" name="search">
@@ -476,6 +508,11 @@
                 <input type="radio" name="createService" value="ssh" onchange="onCreateServiceChange()">
                 <div class="service-card-title">SSH</div>
                 <div class="service-card-desc">OpenSSH · Dropbear · SSH-WS</div>
+              </label>
+              <label class="service-card" id="serviceCardSlowdns">
+                <input type="radio" name="createService" value="slowdns" onchange="onCreateServiceChange()">
+                <div class="service-card-title">SlowDNS</div>
+                <div class="service-card-desc">VLESS+DNSTT · Trojan+DNSTT</div>
               </label>
             </div>
           </div>
@@ -551,6 +588,30 @@
               <div class="form-group"><label>Expired (Days, 0 = Unlimited)</label><input type="number" id="sc_exp" class="input" placeholder="30" value="30"></div>
             </div>
             <button type="submit" class="btn" style="margin-top: 10px;">Create SSH Account</button>
+          </form>
+          <form id="createSlowdnsForm" style="display: none;" onsubmit="handleCreateSlowdns(event)">
+            <p style="color:var(--muted); font-size:13px; margin-bottom:16px;">Akun SlowDNS dapat UUID sendiri. Config yang muncul: <b>VLESS+DNSTT</b> dan <b>Trojan+DNSTT</b>, QType <b>SPF</b>, resolver <b>operator</b>.</p>
+            <div class="form-grid">
+              <div class="form-group">
+                <label>Username *</label>
+                <input type="text" id="sdc_user" class="input" required placeholder="e.g., user1">
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="form-group">
+                <label>Expired (Days)</label>
+                <input type="number" id="sdc_exp" class="input" placeholder="e.g., 30">
+              </div>
+              <div class="form-group">
+                <label>Max Devices</label>
+                <input type="number" id="sdc_dev" class="input" placeholder="e.g., 2">
+              </div>
+              <div class="form-group">
+                <label>Bandwidth Limit</label>
+                <input type="text" id="sdc_band" class="input" placeholder="e.g., 100G, 500M, 1T (angka tanpa unit = GB)">
+              </div>
+            </div>
+            <button type="submit" class="btn" style="margin-top: 10px;">Create SlowDNS Account</button>
           </form>
         </div>
       </div>

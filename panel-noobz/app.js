@@ -818,9 +818,11 @@ function onCreateServiceChange() {
   document.getElementById("createVpnForm").style.display = service === "noobz" && noobzRunning ? "block" : "none";
   document.getElementById("createXrayForm").style.display = service === "xray" && xrayRunning ? "block" : "none";
   document.getElementById("createSshForm").style.display = service === "ssh" ? "block" : "none";
+  document.getElementById("createSlowdnsForm").style.display = service === "slowdns" && xrayRunning ? "block" : "none";
   document.getElementById("serviceCardVpn").classList.toggle("active", service === "noobz");
   document.getElementById("serviceCardXray").classList.toggle("active", service === "xray");
   document.getElementById("serviceCardSsh").classList.toggle("active", service === "ssh");
+  document.getElementById("serviceCardSlowdns").classList.toggle("active", service === "slowdns");
 }
 
 function formatUsageCell(user) {
@@ -972,7 +974,7 @@ function rebuildCombinedUsers() {
       down: u.down
     })),
     ...(xrayRunning ? xrayCurrentUsers : []).map((u) => ({
-      service: "xray",
+      service: u.service || "xray",
       username: u.username,
       isBlocked: u.isBlocked,
       deviceOnline: String(u.deviceOnline || 0),
@@ -1026,9 +1028,11 @@ function renderCombinedTable(users) {
     const onlineBadge = u.isOnline
       ? `<span class="badge badge-online">🟢 Online (${escapeHtml(u.deviceOnline)})</span>`
       : `<span class="badge badge-offline">⚪ Offline</span>`;
-    const serviceBadge = u.service === "xray"
-      ? `<span class="badge-service badge-service-xray">Xray</span>`
-      : `<span class="badge-service badge-service-vpn">Noobz</span>`;
+    const serviceBadge = u.service === "slowdns"
+      ? `<span class="badge-service badge-service-slowdns">SlowDNS</span>`
+      : u.service === "xray"
+        ? `<span class="badge-service badge-service-xray">Xray</span>`
+        : `<span class="badge-service badge-service-vpn">Noobz</span>`;
     return `
       <tr>
         <td>${serviceBadge}</td>
@@ -1054,7 +1058,7 @@ function filterUsers() {
 }
 
 function openManageByService(service, username) {
-  if (service === "xray" && xrayRunning) xrayOpenManageModal(username);
+  if ((service === "xray" || service === "slowdns") && xrayRunning) xrayOpenManageModal(username);
   else if (service === "noobz" && noobzRunning) openManageModal(username);
 }
 
@@ -1200,6 +1204,96 @@ async function handleCreateXray(e) {
     } else {
       DarkSwal.fire({ icon: "error", title: "Gagal", text: data.message || "Gagal membuat user" });
     }
+  } catch (err) {
+    DarkSwal.fire({ icon: "error", title: "Error", text: "Network payload failed" });
+  }
+}
+
+async function fetchDnsttDomains() {
+  try {
+    const res = await fetchWithRetry(API + "/api/server/dnstt/domains", { headers: { "Authorization": getAuthHeader() } });
+    const d = await res.json();
+    if (d.success) return { vless: d.vlessDomain || "", trojan: d.trojanDomain || "" };
+  } catch (e) {}
+  return { vless: "", trojan: "" };
+}
+
+function slowdnsConfigLinks(username, uuid, domains) {
+  const links = [];
+  if (domains.vless) links.push({
+    label: "VLESS+DNSTT SlowDNS (" + domains.vless + ")",
+    link: `vless://${uuid}@${domains.vless}:53?encryption=none&security=none&type=dnstt&domain=${domains.vless}&transport=udp&qtype=SPF&resolver=operator#${encodeURIComponent(username + "-SlowDNS-VLESS")}`
+  });
+  if (domains.trojan) links.push({
+    label: "Trojan+DNSTT SlowDNS (" + domains.trojan + ")",
+    link: `trojan://${uuid}@${domains.trojan}:53?security=none&type=dnstt&domain=${domains.trojan}&transport=udp&qtype=SPF&resolver=operator#${encodeURIComponent(username + "-SlowDNS-Trojan")}`
+  });
+  return links;
+}
+
+async function showSlowdnsConfigs(username, uuid, title) {
+  const domains = await fetchDnsttDomains();
+  const links = slowdnsConfigLinks(username, uuid, domains);
+  const rows = links.length ? links.map((c) => `
+        <div class="swal-form-group" style="margin-bottom: 12px;">
+          <label style="font-size: 12px; color: #94a3b8;">${escapeHtml(c.label)} · QType SPF · resolver operator</label>
+          <div style="display: flex; gap: 8px;">
+            <input type="text" class="swal-custom-input" value="${escapeHtml(c.link)}" readonly style="margin-bottom: 0; font-size: 11px; padding: 0 10px; height: 36px; color: #94a3b8;">
+            <button type="button" class="btn-sm btn-primary" data-copy-config style="white-space: nowrap; padding: 0 12px; height: 36px;">Copy</button>
+          </div>
+        </div>`).join("")
+    : '<p style="color:#f59e0b; font-size:13px;">Domain DNSTT belum terbaca dari server. Cek inbound DNSTT di config Xray.</p>';
+  DarkSwal.fire({
+    title: title || "Config SlowDNS",
+    html: '<div data-xray-config style="display:flex; flex-direction:column; text-align:left; margin-top:15px;">' + rows + '</div>' +
+      '<p id="configCopyStatus" role="status" aria-live="polite" style="margin-top:12px; font-size:13px; color:var(--muted);"></p>',
+    showConfirmButton: false,
+    showCloseButton: true,
+    width: "600px",
+    didOpen: (popup) => {
+      popup.querySelector("[data-xray-config]").addEventListener("click", (event) => {
+        const button = event.target.closest("[data-copy-config]");
+        if (button) xrayCopySingleLink(button, button.previousElementSibling.value);
+      });
+    }
+  });
+}
+
+async function handleCreateSlowdns(e) {
+  e.preventDefault();
+  if (!xrayRunning) {
+    DarkSwal.fire({ icon: "warning", title: "Xray tidak berjalan", text: "Service Xray tidak aktif." });
+    return;
+  }
+  const username = document.getElementById("sdc_user").value.trim();
+  if (!username) {
+    DarkSwal.fire({ icon: "warning", title: "Username required", text: "Masukkan username terlebih dahulu" });
+    return;
+  }
+  const payload = { username };
+  const exp = document.getElementById("sdc_exp").value.trim();
+  const dev = document.getElementById("sdc_dev").value.trim();
+  const band = document.getElementById("sdc_band").value.trim();
+  if (exp) payload.expired = exp;
+  if (dev) payload.devicesLimit = dev;
+  if (band) payload.bandwidth = band;
+  DarkSwal.fire({ title: "Creating SlowDNS account", didOpen: () => { DarkSwal.showLoading(); } });
+  try {
+    const res = await fetchWithRetry(API + "/api/services/slowdns/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": getAuthHeader() },
+      body: JSON.stringify(payload)
+    });
+    let data;
+    try { data = await res.json(); } catch (err) { data = {}; }
+    if (!res.ok || !data.success) {
+      DarkSwal.fire({ icon: "error", title: "Gagal", text: data.message || "Gagal membuat akun SlowDNS (mungkin username sudah ada)" });
+      return;
+    }
+    document.getElementById("createSlowdnsForm").reset();
+    loadAllUsers();
+    const created = data.message || {};
+    await showSlowdnsConfigs(created.username || username, created.uuid || "", "Akun SlowDNS Dibuat");
   } catch (err) {
     DarkSwal.fire({ icon: "error", title: "Error", text: "Network payload failed" });
   }
@@ -1972,6 +2066,11 @@ function trojanDnsttGenUpdate() {
 
 function xrayActionCopyLink() {
   if (!xrayRunning) return;
+  const curUser = xrayCurrentUsers.find((u) => u.username === xrayCurrentUser);
+  if (curUser && curUser.service === "slowdns") {
+    showSlowdnsConfigs(xrayCurrentUser, xrayCurrentUuid, "Config SlowDNS");
+    return;
+  }
   const domain = haproxyDomain;
   const portNonTls = haproxyPortNonTls;
   const portTls = haproxyPortTls;

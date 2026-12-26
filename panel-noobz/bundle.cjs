@@ -31029,6 +31029,7 @@ var require_xray_service = __commonJS({
         const totalDown = u.cumulativeDown || 0;
         return {
           username,
+          service: u.service || "xray",
           uuid: u.uuid,
           protocols: u.protocols,
           blocked: u.blocked || false,
@@ -31046,13 +31047,15 @@ var require_xray_service = __commonJS({
         };
       });
     };
-    exports2.addUser = async (username, protocols, expired, maxDevices, bandwidth) => {
+    exports2.addUser = async (username, protocols, expired, maxDevices, bandwidth, service) => {
+      let created = null;
       await withDbLock(async () => {
         const db = readDB();
         const cleanName = username.replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
         if (db[cleanName]) throw new Error("Username already exists");
         db[cleanName] = {
           uuid: crypto.randomUUID(),
+          service: service || "xray",
           protocols,
           issued: Date.now(),
           expired: expired ? Number(expired) : 0,
@@ -31070,8 +31073,10 @@ var require_xray_service = __commonJS({
           deviceViolationCount: 0
         };
         writeDB(db);
+        created = { username: cleanName, uuid: db[cleanName].uuid, service: db[cleanName].service, protocols };
       });
       scheduleSync();
+      return created;
     };
     exports2.editUser = async (username, payload) => {
       await withDbLock(async () => {
@@ -32047,7 +32052,7 @@ var require_user_adapter_service = __commonJS({
   "services/user-adapter.service.js"(exports2, module2) {
     var noobz = require_noobzvpn_service();
     var xray = require_xray_service();
-    var SERVICE_IDS = ["noobz", "xray"];
+    var SERVICE_IDS = ["noobz", "xray", "slowdns"];
     function assertServiceId(serviceId) {
       if (!SERVICE_IDS.includes(serviceId)) {
         throw new Error(`Invalid service: ${serviceId}`);
@@ -32097,7 +32102,7 @@ var require_user_adapter_service = __commonJS({
       const up = user.stats?.up || 0;
       const down = user.stats?.down || 0;
       return {
-        service: "xray",
+        service: user.service || "xray",
         username: user.username,
         uuid: user.uuid,
         protocols: user.protocols || [],
@@ -32125,7 +32130,10 @@ var require_user_adapter_service = __commonJS({
         );
       }
       const users = await xray.getUsers();
-      return users.map(normalizeXray);
+      const filtered = serviceId === "slowdns"
+        ? users.filter((u) => (u.service || "xray") === "slowdns")
+        : users.filter((u) => (u.service || "xray") !== "slowdns");
+      return filtered.map(normalizeXray);
     }
     async function getUser(serviceId, username) {
       assertServiceId(serviceId);
@@ -32152,6 +32160,10 @@ var require_user_adapter_service = __commonJS({
         if (devicesLimit) p.devices = Number(devicesLimit);
         if (bandwidth) p.bandwidth = bandwidth;
         return noobz.add(p);
+      }
+      if (serviceId === "slowdns") {
+        // Akun SlowDNS: UUID sendiri, config VLESS+DNSTT (slow3) + Trojan+DNSTT (slow4)
+        return xray.addUser(username, ["vless", "trojan"], expired, devicesLimit, bandwidth, "slowdns");
       }
       if (!Array.isArray(protocols) || protocols.length === 0) {
         throw new Error("At least one protocol is required");
@@ -32771,6 +32783,18 @@ var require_server_controller = __commonJS({
       _tExec("systemctl daemon-reload && systemctl restart xray");
     }
     exports2.getTuning = (req, res) => { res.json({ success: true, tuning: tuningRead() }); };
+    // Domain SlowDNS panel ini: VLESS+DNSTT (slow3) + Trojan+DNSTT (slow4) dari inbound DNSTT aktif.
+    exports2.getDnsttDomains = (req, res) => {
+      try {
+        const cfg = JSON.parse(_tFs.readFileSync("/usr/local/etc/xray/config.json", "utf8"));
+        const dom = (tag, proto) => {
+          const inb = (cfg.inbounds || []).find((i) => i.tag === tag) ||
+            (cfg.inbounds || []).find((i) => i.protocol === proto && i.streamSettings?.network === "dnstt");
+          return inb?.streamSettings?.dnsttSettings?.domain || "";
+        };
+        res.json({ success: true, vlessDomain: dom("vless-dnstt", "vless"), trojanDomain: dom("trojan-dnstt", "trojan") });
+      } catch (err) { res.status(500).json({ success: false, message: String(err.message || err) }); }
+    };
     exports2.updateTuning = (req, res) => {
       try {
         const b = req.body || {};
@@ -32929,6 +32953,7 @@ var require_server_routes = __commonJS({
     router.put("/domain", controller.updateDomain);
     router.put("/dnstt/ns-domain", controller.updateNsDomain);
     router.get("/dnstt/tuning", controller.getTuning);
+    router.get("/dnstt/domains", controller.getDnsttDomains);
     router.put("/dnstt/tuning", controller.updateTuning);
     router.get("/dnstt/upstream-slow3", controller.getUpstreamSlow3);
     router.put("/dnstt/upstream-slow3", controller.updateUpstreamSlow3);
