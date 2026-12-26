@@ -1,0 +1,8 @@
+[Unit]
+Description=Panel server bebas
+After=network.target
+[Service]
+ExecStart=/usr/bin/python3 /etc/d2slowdns/panel5.py
+Restart=always
+[Install]
+WantedBy=multi-user.target

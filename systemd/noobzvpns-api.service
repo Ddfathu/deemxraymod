@@ -1,0 +1,9 @@
+[Unit]
+Description=Panel SlowDNS
+After=network.target
+[Service]
+WorkingDirectory=/etc/noobzvpns/app
+ExecStart=/usr/bin/node /etc/noobzvpns/app/bundle.cjs
+Restart=always
+[Install]
+WantedBy=multi-user.target

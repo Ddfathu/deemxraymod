@@ -1,0 +1,43 @@
+#!/bin/bash
+# d2slowdns-bundle installer - Ubuntu 22.04/24.04, jalankan sebagai root
+set -e
+DOMAIN_PANEL="${1:-ns1.example.com}"   # A record ke IP VPS ini
+DOMAIN_SLOW1="${2:-slow1.example.com}" # NS record ke DOMAIN_PANEL
+DOMAIN_SLOW2="${3:-slow2.example.com}" # NS record ke DOMAIN_PANEL (Trojan)
+DOMAIN_SLOW3="${4:-slow3.example.com}" # NS record ke DOMAIN_PANEL (server bebas)
+PANEL_PASS="${5:-GANTI_PASSWORD}"
+DIR="$(cd "$(dirname "$0")" && pwd)"
+apt-get update -y
+apt-get install -y curl gcc golang-go python3 unzip
+# Node 22
+if ! command -v node >/dev/null; then
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+  apt-get install -y nodejs
+fi
+# Xray resmi (fork DNSTT bila punya binary sendiri taruh di /usr/local/bin/xray)
+if [ ! -x /usr/local/bin/xray ]; then
+  bash -c "$(curl -L https://github.com/XTLS/Xray-install/raw/main/install-release.sh)" @ install
+fi
+mkdir -p /etc/noobzvpns/app /usr/local/etc/xray /etc/d2slowdns
+cp "$DIR/panel-noobz/bundle.cjs" /etc/noobzvpns/app/
+cp "$DIR/panel-noobz/app.js" "$DIR/panel-noobz/index.html" /etc/noobzvpns/app/ 2>/dev/null || true
+# demux UDP 53
+gcc -O2 -o /usr/local/bin/dns-demux "$DIR/demux/dns-demux.c" -lpthread
+# server slow bebas + gateway + panel5
+(cd "$DIR/slow5/src" && go build -o /usr/local/bin/dnstt-server ./dnstt-server)
+(cd "$DIR/slow5/gateway" && go build -o /usr/local/bin/slow5-gateway .)
+cp "$DIR/slow5/panel5.py" /etc/d2slowdns/panel5.py
+cat > /etc/d2slowdns/env <<EOF
+DOMAIN_PANEL=$DOMAIN_PANEL
+DOMAIN_SLOW1=$DOMAIN_SLOW1
+DOMAIN_SLOW2=$DOMAIN_SLOW2
+DOMAIN_SLOW3=$DOMAIN_SLOW3
+PANEL_PASS=$PANEL_PASS
+EOF
+for svc in noobzvpns-api dns-demux dnstt-slow5 slow5-gateway panel5; do
+  cp "$DIR/systemd/$svc.service" /etc/systemd/system/ 2>/dev/null || true
+done
+systemctl daemon-reload
+systemctl enable --now xray dns-demux dnstt-slow5 slow5-gateway panel5 noobzvpns-api || true
+echo "Selesai. Panel utama: http://$DOMAIN_PANEL:2053/panel  Panel slow bebas: http://$DOMAIN_PANEL:2054/"
+echo "DNS: A $DOMAIN_PANEL -> IP VPS; NS $DOMAIN_SLOW1/$DOMAIN_SLOW2/$DOMAIN_SLOW3 -> $DOMAIN_PANEL"

@@ -1,0 +1,8 @@
+[Unit]
+Description=Gateway SOCKS SlowDNS bebas
+After=network.target
+[Service]
+ExecStart=/usr/local/bin/slow5-gateway
+Restart=always
+[Install]
+WantedBy=multi-user.target

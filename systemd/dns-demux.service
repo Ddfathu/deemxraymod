@@ -1,0 +1,8 @@
+[Unit]
+Description=DNS demux UDP53
+After=network.target
+[Service]
+ExecStart=/usr/local/bin/dns-demux
+Restart=always
+[Install]
+WantedBy=multi-user.target
